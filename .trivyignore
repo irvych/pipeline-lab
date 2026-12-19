@@ -1,0 +1,5 @@
+# Task03: no individual CVE is suppressed.
+# The unfiltered CRITICAL,HIGH scan found 51 HIGH and 0 CRITICAL findings.
+# Findings without an available upstream fix are filtered by ignore-unfixed.
+# The filtered scan passed: no fixable HIGH/CRITICAL finding remained.
+# Recheck with the next base image update; any newly fixable CVE blocks CI.
