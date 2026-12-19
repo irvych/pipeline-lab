@@ -37,10 +37,15 @@ jobs:
           set -euo pipefail
           api=http://localhost:8081/artifactory
           # EULA acceptance explicitly approved for this disposable lab instance.
-          curl -fsS -u admin:password -X POST "$api/ui/jcr/eula/accept"
-          printf '\nGeneralConfiguration:\n  urlBase: http://localhost:8081\n' | curl -fsS -u admin:password -X PATCH -H 'Content-Type: application/yaml' --data-binary @- "$api/api/system/configuration"
+          echo "Accept EULA (user approved)"
+          if ! curl --fail-with-body -sS -u admin:password -X POST -H 'Content-Type: application/json' -d '{}' "http://localhost:8082/artifactory/ui/jcr/eula/accept"; then
+            printf 'GeneralConfiguration:\n  eula:\n    accepted: true\n' | curl --fail-with-body -sS -u admin:password -X PATCH -H 'Content-Type: application/yaml' --data-binary @- "$api/api/system/configuration"
+          fi
+          echo "EULA request completed; configure Base URL"
+          printf '\nGeneralConfiguration:\n  urlBase: http://localhost:8081\n' | curl --fail-with-body -sS -u admin:password -X PATCH -H 'Content-Type: application/yaml' --data-binary @- "$api/api/system/configuration"
           create_repo() {
-            curl -fsS -u admin:password -X PUT -H 'Content-Type: application/json' --data-binary @- "$api/api/repositories/$1"
+            echo "Creating repository $1" >&2
+            curl --fail-with-body -sS -u admin:password -X PUT -H 'Content-Type: application/json' --data-binary @- "$api/api/repositories/$1"
             printf '\n'
           }
           jq -n --arg token "$GH_TOKEN" '{rclass:"remote",packageType:"docker",url:"https://ghcr.io",username:"irvych",password:$token,dockerApiVersion:"V2"}' | create_repo docker-ghcr
