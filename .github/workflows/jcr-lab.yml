@@ -20,7 +20,6 @@ jobs:
     env:
       OLD_TAG: ${{ inputs.old_version }}
       NEW_TAG: ${{ inputs.new_version }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       JFROG_CLI_OFFER_CONFIG: 'false'
     steps:
       - uses: actions/checkout@v4
@@ -42,7 +41,7 @@ jobs:
           echo "EULA request completed; configure Base URL"
           printf 'urlBase: http://localhost:8081\n' | curl --fail-with-body -sS -u admin:password -X PATCH -H 'Content-Type: application/yaml' --data-binary @- "$api/api/system/configuration"
           echo "Create Docker repositories using documented Artifactory YAML configuration"
-          jq -n --arg token "$GH_TOKEN" '{remoteRepositories:{"docker-ghcr":{type:"docker",url:"https://ghcr.io",username:"irvych",password:$token,dockerApiVersion:"V2"}},localRepositories:{"docker-staging-local":{type:"docker",dockerApiVersion:"V2"},"docker-release-local":{type:"docker",dockerApiVersion:"V2"}}}' | curl --fail-with-body -sS -u admin:password -X PATCH -H 'Content-Type: application/yaml' --data-binary @- "$api/api/system/configuration"
+          jq -n '{remoteRepositories:{"docker-ghcr":{type:"docker",url:"https://ghcr.io/",enableTokenAuthentication:true,dockerApiVersion:"V2"}},localRepositories:{"docker-staging-local":{type:"docker",dockerApiVersion:"V2"},"docker-release-local":{type:"docker",dockerApiVersion:"V2"}}}' | curl --fail-with-body -sS -u admin:password -X PATCH -H 'Content-Type: application/yaml' --data-binary @- "$api/api/system/configuration"
           printf 'virtualRepositories:\n  docker:\n    type: docker\n    dockerApiVersion: V2\n    repositories:\n      - docker-ghcr\n' | curl --fail-with-body -sS -u admin:password -X PATCH -H 'Content-Type: application/yaml' --data-binary @- "$api/api/system/configuration"
           if curl -fsS -u admin:password "$api/api/repositories" > /tmp/repos.json; then
             jq '[.[] | {key,type,packageType}]' /tmp/repos.json
@@ -58,6 +57,8 @@ jobs:
           if [ -n "$NEW_TAG" ]; then [[ "$NEW_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; fi
           remote=localhost:8081/docker/irvych/pipeline-lab
           staging=localhost:8081/docker-staging-local/pipeline-lab
+          echo "Check the public GHCR image through the remote repository"
+          docker pull localhost:8081/docker-ghcr/irvych/pipeline-lab:0.1.0
           docker pull "$remote:0.1.0"
           docker run -d --name tag-demo -p 8080:8000 "$remote:0.1.0"
           curl -fsS --retry 20 --retry-all-errors --retry-delay 2 http://localhost:8080/health
