@@ -38,11 +38,9 @@ jobs:
           api=http://localhost:8081/artifactory
           # EULA acceptance explicitly approved for this disposable lab instance.
           echo "Accept EULA (user approved)"
-          if ! curl --fail-with-body -sS -u admin:password -X POST -H 'Content-Type: application/json' -d '{}' "http://localhost:8082/artifactory/ui/jcr/eula/accept"; then
-            printf 'GeneralConfiguration:\n  eula:\n    accepted: true\n' | curl --fail-with-body -sS -u admin:password -X PATCH -H 'Content-Type: application/yaml' --data-binary @- "$api/api/system/configuration"
-          fi
+          curl --fail-with-body -sS -u admin:password -X POST "$api/ui/jcr/eula/accept"
           echo "EULA request completed; configure Base URL"
-          printf '\nGeneralConfiguration:\n  urlBase: http://localhost:8081\n' | curl --fail-with-body -sS -u admin:password -X PATCH -H 'Content-Type: application/yaml' --data-binary @- "$api/api/system/configuration"
+          printf 'urlBase: http://localhost:8081\n' | curl --fail-with-body -sS -u admin:password -X PATCH -H 'Content-Type: application/yaml' --data-binary @- "$api/api/system/configuration"
           create_repo() {
             echo "Creating repository $1" >&2
             curl --fail-with-body -sS -u admin:password -X PUT -H 'Content-Type: application/json' --data-binary @- "$api/api/repositories/$1"
@@ -63,6 +61,12 @@ jobs:
           if [ -n "$NEW_TAG" ]; then [[ "$NEW_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; fi
           remote=localhost:8081/docker/irvych/pipeline-lab
           staging=localhost:8081/docker-staging-local/pipeline-lab
+          docker pull "$remote:0.1.0"
+          docker run -d --name tag-demo -p 8080:8000 "$remote:0.1.0"
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 2 http://localhost:8080/health
+          curl -fsS http://localhost:8080/ | tee /tmp/tag-version.json
+          jq -e '.version == "0.1.0"' /tmp/tag-version.json
+          docker rm -f tag-demo
           docker pull "$remote:$OLD_TAG"
           docker run -d --name remote-demo -p 8080:8000 "$remote:$OLD_TAG"
           curl -fsS --retry 20 --retry-all-errors --retry-delay 2 http://localhost:8080/health
