@@ -41,19 +41,16 @@ jobs:
           curl --fail-with-body -sS -u admin:password -X POST "$api/ui/jcr/eula/accept"
           echo "EULA request completed; configure Base URL"
           printf 'urlBase: http://localhost:8081\n' | curl --fail-with-body -sS -u admin:password -X PATCH -H 'Content-Type: application/yaml' --data-binary @- "$api/api/system/configuration"
-          create_repo() {
-            echo "Creating repository $1" >&2
-            curl --fail-with-body -sS -u admin:password -X PUT -H 'Content-Type: application/json' --data-binary @- "$api/api/repositories/$1"
-            printf '\n'
-          }
-          jq -n --arg token "$GH_TOKEN" '{rclass:"remote",packageType:"docker",url:"https://ghcr.io",username:"irvych",password:$token,dockerApiVersion:"V2"}' | create_repo docker-ghcr
-          printf '%s' '{"rclass":"virtual","packageType":"docker","repositories":["docker-ghcr"],"dockerApiVersion":"V2"}' | create_repo docker
-          for repo in docker-staging-local docker-release-local; do
-            printf '%s' '{"rclass":"local","packageType":"docker","dockerApiVersion":"V2"}' | create_repo "$repo"
-          done
-          curl -fsS -u admin:password "$api/api/repositories" | jq '[.[] | {key,type,packageType}]'
+          echo "Create Docker repositories using documented Artifactory YAML configuration"
+          jq -n --arg token "$GH_TOKEN" '{remoteRepositories:{"docker-ghcr":{type:"docker",url:"https://ghcr.io",username:"irvych",password:$token,dockerApiVersion:"V2"}},localRepositories:{"docker-staging-local":{type:"docker",dockerApiVersion:"V2"},"docker-release-local":{type:"docker",dockerApiVersion:"V2"}}}' | curl --fail-with-body -sS -u admin:password -X PATCH -H 'Content-Type: application/yaml' --data-binary @- "$api/api/system/configuration"
+          printf 'virtualRepositories:\n  docker:\n    type: docker\n    dockerApiVersion: V2\n    repositories:\n      - docker-ghcr\n' | curl --fail-with-body -sS -u admin:password -X PATCH -H 'Content-Type: application/yaml' --data-binary @- "$api/api/system/configuration"
+          if curl -fsS -u admin:password "$api/api/repositories" > /tmp/repos.json; then
+            jq '[.[] | {key,type,packageType}]' /tmp/repos.json
+          else
+            echo "Repository-list REST API unavailable; Docker operations will verify repositories directly."
+          fi
           printf '%s' password | docker login localhost:8081 -u admin --password-stdin
-          jf c add jcr --url=http://localhost:8082 --user=admin --password=password --interactive=false
+          jf c add jcr --artifactory-url=http://localhost:8081/artifactory --url=http://localhost:8082 --user=admin --password=password --interactive=false
       - name: Pull through Artifactory, deploy and promote
         run: |
           set -euo pipefail
