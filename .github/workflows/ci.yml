@@ -74,3 +74,33 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: APP_VERSION=${{ steps.version.outputs.value }}
           cache-from: type=gha
+
+  smoke:
+    needs: docker
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Pull and run the published image
+        run: |
+          image=ghcr.io/irvych/pipeline-lab:sha-${{ github.sha }}
+          docker pull "$image"
+          docker run -d --name demo-app -p 8000:8000 "$image"
+      - name: Smoke health and version
+        run: |
+          curl --retry 12 --retry-all-errors --retry-delay 2 -fsS http://localhost:8000/health | tee /tmp/health.json
+          jq -e '.status == "ok"' /tmp/health.json
+          expected="$GITHUB_SHA"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then expected="${GITHUB_REF_NAME#v}"; fi
+          curl -fsS http://localhost:8000/ | tee /tmp/version.json
+          jq -e --arg v "$expected" '.version == $v' /tmp/version.json
+      - name: Container logs on failure
+        if: failure()
+        run: docker logs demo-app
