@@ -50,6 +50,30 @@ jobs:
           fi
           printf '%s' password | docker login localhost:8081 -u admin --password-stdin
           jf c add jcr --artifactory-url=http://localhost:8081/artifactory --url=http://localhost:8082 --user=admin --password=password --interactive=false
+      - name: Lesson 1 - deploy latest via Artifactory and verify Git SHA
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          cat > lesson1.yml <<'YAML'
+          services:
+            app:
+              image: localhost:8081/docker/irvych/pipeline-lab:latest
+              container_name: demo-app
+              ports: ['8080:8000']
+              restart: unless-stopped
+          YAML
+          compose=(docker compose -p lesson1 -f lesson1.yml)
+          trap 'docker compose -p lesson1 -f lesson1.yml down' EXIT
+          docker pull localhost:8081/docker-ghcr/irvych/pipeline-lab:latest
+          "${compose[@]}" pull
+          "${compose[@]}" up -d
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 2 http://localhost:8080/health | tee health.json
+          jq -e '.status == "ok"' health.json
+          "${compose[@]}" ps
+          echo "Git HEAD: $(git rev-parse HEAD)"
+          curl -fsS http://localhost:8080/ | tee version.json
+          jq -e --arg sha "$(git rev-parse HEAD)" '.version == $sha' version.json
+          jf rt s 'docker-ghcr-cache/irvych/pipeline-lab/latest/*' --server-id=jcr --limit=3
       - name: Pull through Artifactory, deploy and promote
         run: |
           set -euo pipefail
